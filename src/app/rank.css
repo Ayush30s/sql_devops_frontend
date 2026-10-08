@@ -1,0 +1,1254 @@
+/*
+ * Fighter-rank presentation panel. Original styling inspired by console fighting-game character
+ * reveals: angular metal frame, a fighter breaking out of the top-right corner, light, smoke, sparks.
+ *
+ * Power: `--power` is the tier (1–12). It drives everything that should grow as the learner climbs —
+ * the fighter's size and how far they rise out of the frame, the aura, the light rays and the idle
+ * tempo — so a higher tier is literally bigger, brighter and faster. `data-intensity` (0–3) switches
+ * the effects that are simply on or off, and `data-tier` adds the signature touches of the top three.
+ *
+ * Performance rules this file keeps:
+ *   - continuous motion is transform/opacity only; filters and blurs are static (rasterised once)
+ *   - one-shot entrance effects may use filter, because they run for about a second
+ *   - every animation pauses while the tab is hidden ([data-paused]) and is removed under
+ *     prefers-reduced-motion, where the panel renders in its final, still state
+ */
+
+.rk {
+  --power: 1;
+  --mx: 0;
+  --my: 0;
+  --cut: 18px;
+  --notch: 28px;
+  /* how far the fighter rises above the frame: 42px for the first tier, 86px for the last */
+  --rise: calc(38px + 4px * var(--power));
+  --rk-idle: calc(7s - 0.28s * var(--power));
+  --rk-aura: calc(0.28 + 0.05 * var(--power));
+  --rk-rays: max(0, calc((var(--power) - 3) * 0.075));
+  --rk-sweep-every: calc(10s - 0.45s * var(--power));
+  --rk-font: "Bahnschrift", "DIN Condensed", "Roboto Condensed", "Oswald", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --rk-shape: polygon(0 var(--cut), var(--cut) 0, 54% 0, calc(54% + var(--notch)) var(--notch), 100% var(--notch), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%);
+
+  position: relative;
+  isolation: isolate;
+  margin-top: calc(var(--rise) + 12px);
+  font-family: var(--rk-font);
+  color: #f4f1ea;
+}
+
+/* ---- 3D tilt ----------------------------------------------------------------------------- */
+
+.rk-tilt {
+  position: relative;
+  transform: perspective(1000px) rotateX(calc(var(--my) * -3.5deg)) rotateY(calc(var(--mx) * 5deg));
+  transform-style: preserve-3d;
+  transition: transform 320ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation: rk-enter 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* ---- frame and border ----------------------------------------------------------------------- */
+
+.rk-border {
+  position: absolute;
+  inset: 0;
+  clip-path: var(--rk-shape);
+  background: linear-gradient(135deg, #ffffff55, var(--rk-a) 30%, #0b0c10 55%, var(--rk-glow) 80%, #ffffff44);
+  overflow: hidden;
+  animation: rk-fade 400ms 150ms both;
+}
+/* A sheen that travels round the metal edge, forever. */
+.rk-border::before {
+  content: "";
+  position: absolute;
+  inset: -60%;
+  background: conic-gradient(from 0deg, transparent 0deg 300deg, #fff 330deg, transparent 360deg);
+  opacity: 0.55;
+  animation: rk-spin calc(9s - 0.3s * var(--power)) linear infinite;
+}
+.rk:hover .rk-border::before {
+  opacity: 0.9;
+}
+
+.rk-frame {
+  position: relative;
+  margin: 2px;
+  min-height: 248px;
+  clip-path: var(--rk-shape);
+  background: #07080b;
+  overflow: hidden;
+}
+
+.rk-frame > [aria-hidden] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.rk-bg {
+  background:
+    radial-gradient(120% 150% at 88% -10%, color-mix(in srgb, var(--rk-a) 62%, transparent), transparent 58%),
+    linear-gradient(112deg, #06070a 0%, color-mix(in srgb, var(--rk-b) 72%, #06070a) 58%, #06070a 100%);
+  animation: rk-fade 300ms both;
+}
+/* A slow colour wash drifting across the background. */
+.rk-bg::after {
+  content: "";
+  position: absolute;
+  inset: -20% -50%;
+  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--rk-glow) 18%, transparent) 50%, transparent 70%);
+  animation: rk-drift 14s ease-in-out infinite alternate;
+}
+
+.rk-smoke::before,
+.rk-smoke::after {
+  content: "";
+  position: absolute;
+  width: 60%;
+  height: 120%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--rk-a) 35%, transparent), transparent);
+  filter: blur(28px);
+  opacity: 0.55;
+}
+.rk-smoke::before {
+  right: -10%;
+  top: -30%;
+  animation: rk-smoke 18s ease-in-out infinite alternate;
+}
+.rk-smoke::after {
+  left: 20%;
+  bottom: -60%;
+  animation: rk-smoke 23s ease-in-out infinite alternate-reverse;
+}
+
+/* Light beams fanning out from where the fighter stands — absent at the bottom of the ladder. */
+.rk-rays {
+  opacity: var(--rk-rays);
+}
+.rk-rays::before {
+  content: "";
+  position: absolute;
+  right: 4%;
+  top: -140%;
+  width: 90%;
+  aspect-ratio: 1;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--rk-glow) 40%, transparent) 0deg 4deg, transparent 4deg 18deg);
+  mask: radial-gradient(closest-side, #000 20%, transparent 72%);
+  animation: rk-spin calc(48s - 2s * var(--power)) linear infinite;
+}
+
+/* Diagonal streaks: a 48px tile moved exactly one tile, so the loop has no seam. */
+.rk-streaks {
+  inset: 0 -48px 0 0;
+  background: linear-gradient(135deg, transparent 46%, rgb(255 255 255 / 4.5%) 46% 54%, transparent 54%) 0 0 / 48px 48px;
+  animation: rk-streak calc(3.2s - 0.12s * var(--power)) linear infinite;
+}
+
+/* The fighter again, huge and dim, far behind — depth without another asset. */
+.rk-ghost {
+  inset: -10% -6% -10% 34%;
+  background: var(--rk-img) right center / contain no-repeat;
+  opacity: 0.12;
+  filter: blur(3px) saturate(0.4);
+  transform: translate3d(calc(var(--mx) * -3px), calc(var(--my) * -2px), 0) scale(1.25);
+  transition: transform 320ms ease-out;
+  animation: rk-fade 600ms 350ms both;
+}
+
+/* Energy gathering where the fighter is about to stand. */
+.rk-energy {
+  inset: -20% -10% -20% 46% !important;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--rk-glow) 60%, transparent), transparent 70%);
+  opacity: 0.25;
+  animation: rk-energy 900ms 450ms cubic-bezier(0.3, 0, 0.2, 1) both;
+}
+
+.rk-scan {
+  background: repeating-linear-gradient(0deg, rgb(255 255 255 / 5%) 0 1px, transparent 1px 3px);
+  mix-blend-mode: overlay;
+  opacity: 0.6;
+}
+
+/* One flash of light once the fighter is in place. */
+.rk-flash {
+  background: linear-gradient(105deg, transparent 20%, color-mix(in srgb, var(--rk-glow) 70%, #fff) 50%, transparent 80%);
+  opacity: 0;
+  animation: rk-panel-flash 650ms 1.4s ease-out both;
+}
+
+/* ---- copy ---------------------------------------------------------------------------------- */
+
+.rk-copy {
+  position: relative;
+  z-index: 2;
+  max-width: 58%;
+  padding: 24px 28px 22px;
+  transform: translate3d(calc(var(--mx) * 2px), calc(var(--my) * 1.5px), 0);
+  transition: transform 320ms ease-out;
+}
+
+.rk-kicker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--rk-glow) 75%, #fff);
+  animation: rk-rise 420ms 250ms both;
+}
+.rk-level {
+  padding: 3px 10px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  color: #07080b;
+  background: linear-gradient(90deg, #fff, var(--rk-glow));
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+
+.rk-title {
+  position: relative;
+  margin-top: 6px;
+  font-size: clamp(2.3rem, 6.2vw, 3.9rem);
+  line-height: 0.92;
+  font-weight: 900;
+  font-stretch: condensed;
+  font-style: italic;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #fff 0%, #fff 38%, var(--rk-glow) 62%, var(--rk-a) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: rk-slam 520ms 1.25s cubic-bezier(0.2, 0.9, 0.2, 1.2) both;
+}
+/* A whisper of chromatic aberration: two offset copies in red and cyan. */
+.rk-title::before,
+.rk-title::after,
+.rk-name::before {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  -webkit-background-clip: initial;
+  background: none;
+  pointer-events: none;
+}
+.rk-title::before {
+  color: rgb(255 60 60 / 45%);
+  transform: translate3d(-1.5px, 0, 0);
+}
+.rk-title::after {
+  color: rgb(60 220 255 / 40%);
+  transform: translate3d(1.5px, 0, 0);
+}
+.rk[data-intensity="3"] .rk-title::before,
+.rk[data-intensity="3"] .rk-title::after {
+  animation: rk-glitch calc(7s - 0.15s * var(--power)) steps(1) infinite;
+}
+
+/* The fighter's name: the second thing you read, and it should feel like a nameplate on a select screen. */
+.rk-name {
+  position: relative;
+  display: inline-block;
+  margin-top: 10px;
+  padding-right: 6px;
+  font-size: clamp(1.25rem, 3.2vw, 1.85rem);
+  line-height: 1;
+  font-weight: 900;
+  font-stretch: condensed;
+  font-style: italic;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #fff 35%, color-mix(in srgb, var(--rk-glow) 75%, #fff));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: rk-name-in 520ms 1.05s cubic-bezier(0.2, 0.9, 0.2, 1.1) both;
+}
+/* A coloured shadow copy, knocked back and to the left. */
+.rk-name::before {
+  color: color-mix(in srgb, var(--rk-a) 70%, transparent);
+  transform: translate3d(-3px, 2px, 0);
+}
+/* The slash under the name. */
+.rk-name::after {
+  content: "";
+  display: block;
+  width: 72px;
+  height: 3px;
+  margin-top: 6px;
+  background: linear-gradient(90deg, var(--rk-glow), transparent);
+  transform: skewX(-30deg);
+}
+.rk-epithet {
+  margin-top: 4px;
+  font-size: 0.76rem;
+  letter-spacing: 0.06em;
+  color: rgb(244 241 234 / 64%);
+  animation: rk-rise 420ms 1.15s both;
+}
+
+.rk-meter {
+  position: relative;
+  margin-top: 14px;
+  height: 8px;
+  background: rgb(255 255 255 / 10%);
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  overflow: hidden;
+}
+.rk-meter-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  background: linear-gradient(90deg, var(--rk-a), var(--rk-glow));
+  box-shadow: 0 0 12px var(--rk-glow);
+  animation: rk-fill 900ms 1.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.rk-meter-ticks {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 9%, rgb(7 8 11 / 70%) 9% 10%);
+}
+
+.rk-next {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 8px;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgb(244 241 234 / 70%);
+  animation: rk-rise 420ms 1.45s both;
+}
+.rk-next b {
+  color: var(--rk-glow);
+  font-weight: 800;
+}
+
+.rk-link {
+  display: inline-block;
+  margin-top: 14px;
+  padding: 6px 14px 6px 12px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #07080b;
+  background: linear-gradient(90deg, #fff, var(--rk-glow));
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  transition: transform 180ms ease-out, filter 180ms ease-out;
+  animation: rk-rise 420ms 1.55s both;
+}
+.rk-link:hover {
+  transform: translate3d(3px, 0, 0);
+  filter: brightness(1.12);
+}
+.rk-link:focus-visible {
+  outline: 2px solid var(--rk-glow);
+  outline-offset: 3px;
+}
+
+/* ---- the fighter ---------------------------------------------------------------------------- */
+
+.rk-hero {
+  position: absolute;
+  z-index: 3;
+  right: 2%;
+  bottom: 2px;
+  /* the fighter grows with the tier: 31% of the panel at the bottom, 44% at the top */
+  width: calc(30% + 1.2% * var(--power));
+  height: calc(100% + var(--rise));
+  pointer-events: none;
+  transform: translate3d(calc(var(--mx) * 8px), calc(var(--my) * 6px), 40px);
+  transform-style: preserve-3d;
+  transition: transform 320ms ease-out;
+}
+
+/* Entrance: the real image fades in, rises up-right, overshoots, settles. It waits for the file to load,
+   so the entrance always plays on the actual artwork rather than on an empty box. */
+.rk-hero-reveal {
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+.rk[data-art="loading"] .rk-hero-reveal {
+  opacity: 0;
+}
+.rk[data-art="ready"] .rk-hero-reveal {
+  animation: rk-hero-in 1050ms 350ms cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+}
+
+/* Idle: a breath and a slight sway — calm for the first tiers, restless at the top. */
+.rk-hero-idle {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: 60% 100%;
+  transform-style: preserve-3d;
+  will-change: transform;
+  animation: rk-breathe var(--rk-idle) 1.6s ease-in-out infinite;
+}
+
+.rk-character {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: right bottom;
+  /* the bottom edge melts into the panel: the figure stands in it, not pasted on it */
+  -webkit-mask: linear-gradient(to top, transparent 0, #000 13%);
+  mask: linear-gradient(to top, transparent 0, #000 13%);
+  /* rim light, a coloured glow and a shadow that lifts the figure off the frame */
+  filter: drop-shadow(0 0 1.5px var(--rk-glow)) drop-shadow(-6px 0 14px color-mix(in srgb, var(--rk-glow) 45%, transparent))
+    drop-shadow(0 18px 24px rgb(0 0 0 / 55%));
+}
+
+.rk-aura {
+  position: absolute;
+  inset: 10% -6% 0 4%;
+  z-index: 0;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--rk-glow) 70%, transparent), transparent 75%);
+  filter: blur(14px);
+  opacity: var(--rk-aura);
+  will-change: transform, opacity;
+  animation: rk-aura calc(var(--rk-idle) * 0.9) ease-in-out infinite;
+}
+
+/* A band of light crossing the figure, masked to the figure's own shape. */
+.rk-sweep {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  -webkit-mask: var(--rk-img) right bottom / contain no-repeat;
+  mask: var(--rk-img) right bottom / contain no-repeat;
+  opacity: 0.45;
+}
+.rk-sweep::before {
+  content: "";
+  position: absolute;
+  inset: -20% auto -20% 0;
+  width: 22%;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 85%), transparent);
+  transform: translate3d(-150%, 0, 0) skewX(-14deg);
+  animation: rk-sweep var(--rk-sweep-every) 2s ease-in-out infinite;
+}
+.rk:hover .rk-sweep {
+  opacity: 0.8;
+}
+.rk:not([data-art="ready"]) .rk-sweep,
+.rk:not([data-art="ready"]) .rk-ghost {
+  display: none;
+}
+
+/* The fighter being replaced, during a rank-up. */
+.rk-outgoing {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: right bottom;
+  filter: drop-shadow(0 0 2px var(--rk-old-glow));
+  animation: rk-dissolve 700ms 100ms cubic-bezier(0.5, 0, 0.75, 0) both;
+}
+
+/* ---- signatures of the top three ---------------------------------------------------------- */
+
+/* GRANDMASTER: a cut of light across the blade-saint, now and then. */
+.rk[data-tier="grandmaster"] .rk-hero-idle::after {
+  content: "";
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  top: 46%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #fff, transparent);
+  box-shadow: 0 0 10px var(--rk-glow);
+  transform: scaleX(0) rotate(-24deg);
+  opacity: 0;
+  animation: rk-cut 6s 3s ease-out infinite;
+}
+/* TITAN: current crackling through the aura. */
+.rk[data-tier="titan"] .rk-aura {
+  animation:
+    rk-aura calc(var(--rk-idle) * 0.9) ease-in-out infinite,
+    rk-crackle 2.6s steps(1) infinite;
+}
+/* LEGEND: the whole panel keeps time with a heavy heartbeat. */
+.rk[data-tier="legend"] .rk-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(130% 120% at 80% 40%, transparent 45%, color-mix(in srgb, var(--rk-a) 55%, transparent) 100%);
+  opacity: 0;
+  animation: rk-heartbeat 2.4s ease-out infinite;
+}
+.rk[data-tier="legend"] .rk-aura {
+  inset: 0 -14% -4% -4%;
+}
+
+/* ---- sparks ----------------------------------------------------------------------------------- */
+
+.rk-sparks {
+  position: absolute;
+  inset: -40px 0 0;
+  z-index: 4;
+  pointer-events: none;
+  transform: translate3d(calc(var(--mx) * 12px), calc(var(--my) * 9px), 60px);
+  transition: transform 320ms ease-out;
+  animation: rk-fade 500ms 1.5s both;
+}
+.rk-sparks span {
+  position: absolute;
+  left: var(--x);
+  bottom: 0;
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  background: var(--rk-glow);
+  box-shadow: 0 0 8px var(--rk-glow);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: rk-float var(--t) var(--d) linear infinite;
+}
+.rk:hover .rk-sparks {
+  scale: 1.06;
+}
+
+/* ---- rank up ------------------------------------------------------------------------------ */
+
+.rk.is-rankup {
+  z-index: 60;
+}
+.rk.is-rankup .rk-tilt {
+  animation: rk-expand 3.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.rk.is-rankup[data-art="ready"] .rk-hero-reveal {
+  animation: rk-hero-rankup 2.2s 0.7s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+}
+.rk.is-rankup .rk-name {
+  animation: rk-name-in 560ms 1.9s cubic-bezier(0.2, 0.9, 0.2, 1.2) both;
+}
+.rk.is-rankup .rk-title {
+  animation: rk-slam 620ms 2.15s cubic-bezier(0.2, 0.9, 0.2, 1.3) both;
+}
+.rk.is-rankup .rk-flash {
+  animation: rk-panel-flash 700ms 1.35s ease-out both;
+}
+.rk.is-rankup .rk-sparks span {
+  animation:
+    rk-burst 1.6s 2.2s cubic-bezier(0.1, 0.7, 0.3, 1) both,
+    rk-float var(--t) calc(var(--d) + 3.8s) linear infinite;
+}
+
+/* Full screen: the world dims, energy bursts, a flash, a ring of the new rank's colour. */
+.rk-veil {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(circle at 70% 40%, transparent 0, rgb(4 5 8 / 82%) 60%);
+  animation: rk-veil 3.8s ease-in-out both;
+}
+.rk-veil-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  animation: rk-flash 3.8s ease-out both;
+}
+.rk-veil-burst {
+  position: absolute;
+  left: 70%;
+  top: 40%;
+  width: 40vmax;
+  height: 40vmax;
+  margin: -20vmax 0 0 -20vmax;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--rk-glow), transparent 70%);
+  opacity: 0;
+  animation: rk-burst-ring 3.8s ease-out both;
+}
+
+/* ---- keyframes -------------------------------------------------------------------------------- */
+
+@keyframes rk-enter {
+  from {
+    opacity: 0;
+    transform: perspective(1000px) translate3d(0, 14px, 0) scale(0.97);
+  }
+}
+@keyframes rk-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rk-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(-10px, 6px, 0);
+  }
+}
+@keyframes rk-slam {
+  0% {
+    opacity: 0;
+    transform: translate3d(-24px, 0, 0) scale(1.35);
+  }
+  60% {
+    opacity: 1;
+    transform: translate3d(2px, 0, 0) scale(0.97);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes rk-name-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0) skewX(-12deg);
+    clip-path: inset(0 100% 0 0);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(-3px, 0, 0) skewX(0);
+    clip-path: inset(0 0 0 0);
+  }
+  100% {
+    transform: none;
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes rk-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes rk-energy {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  65% {
+    opacity: 0.95;
+    transform: scale(1.15);
+  }
+  100% {
+    opacity: 0.25;
+    transform: scale(1);
+  }
+}
+@keyframes rk-panel-flash {
+  0% {
+    opacity: 0;
+    transform: translate3d(-40%, 0, 0);
+  }
+  35% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(40%, 0, 0);
+  }
+}
+@keyframes rk-hero-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(-28px, 64px, 0) scale(0.86) rotateY(-14deg);
+  }
+  45% {
+    opacity: 1;
+  }
+  70% {
+    transform: translate3d(7px, -12px, 0) scale(1.045) rotateY(3deg);
+    filter: brightness(1.45);
+  }
+  100% {
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes rk-hero-rankup {
+  0%,
+  28% {
+    opacity: 0;
+    transform: translate3d(0, 40px, 0) scale(0.8);
+    filter: brightness(3.2);
+  }
+  36% {
+    opacity: 1;
+    filter: brightness(2.6) drop-shadow(0 0 22px var(--rk-glow));
+  }
+  62% {
+    transform: translate3d(8px, -16px, 0) scale(1.08);
+    filter: brightness(1.3);
+  }
+  100% {
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes rk-dissolve {
+  0% {
+    opacity: 1;
+    transform: none;
+    filter: drop-shadow(0 0 2px var(--rk-old-glow)) blur(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-18px, -10px, 0) scale(1.12);
+    filter: drop-shadow(0 0 22px var(--rk-old-glow)) blur(6px) brightness(2.2);
+  }
+}
+@keyframes rk-breathe {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) rotateY(0deg) scale(1);
+  }
+  35% {
+    transform: translate3d(0, -5px, 0) rotate(-0.6deg) rotateY(-3deg) scale(1.012);
+  }
+  70% {
+    transform: translate3d(1px, -2px, 0) rotate(0.4deg) rotateY(2deg) scale(1.006);
+  }
+}
+@keyframes rk-aura {
+  0%,
+  100% {
+    transform: scale(0.94);
+    opacity: var(--rk-aura);
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: calc(var(--rk-aura) * 1.25);
+  }
+}
+@keyframes rk-crackle {
+  0%,
+  86%,
+  90%,
+  100% {
+    opacity: var(--rk-aura);
+  }
+  88%,
+  92% {
+    opacity: 1;
+  }
+}
+@keyframes rk-heartbeat {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.85;
+  }
+  20% {
+    opacity: 0.2;
+  }
+  28% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes rk-cut {
+  0%,
+  90%,
+  100% {
+    opacity: 0;
+    transform: scaleX(0) rotate(-24deg);
+  }
+  93% {
+    opacity: 1;
+    transform: scaleX(1) rotate(-24deg);
+  }
+  97% {
+    opacity: 0;
+    transform: scaleX(1.1) rotate(-24deg);
+  }
+}
+@keyframes rk-sweep {
+  0% {
+    transform: translate3d(-150%, 0, 0) skewX(-14deg);
+  }
+  28%,
+  100% {
+    transform: translate3d(320%, 0, 0) skewX(-14deg);
+  }
+}
+@keyframes rk-float {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.6);
+  }
+  15% {
+    opacity: 0.95;
+  }
+  85% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(14px, -220px, 0) scale(1);
+  }
+}
+@keyframes rk-burst {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, -60px, 0) scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc((var(--x) - 50%) * 0.6), -260px, 0) scale(2.2);
+  }
+}
+@keyframes rk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes rk-drift {
+  from {
+    transform: translate3d(-12%, 0, 0);
+  }
+  to {
+    transform: translate3d(12%, 0, 0);
+  }
+}
+@keyframes rk-smoke {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(-18%, 10%, 0) scale(1.2);
+  }
+}
+@keyframes rk-streak {
+  to {
+    transform: translate3d(-48px, 0, 0);
+  }
+}
+@keyframes rk-glitch {
+  0%,
+  92%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  93% {
+    transform: translate3d(-4px, 1px, 0);
+  }
+  95% {
+    transform: translate3d(3px, -1px, 0);
+  }
+  97% {
+    transform: translate3d(-2px, 0, 0);
+  }
+}
+@keyframes rk-expand {
+  0% {
+    transform: perspective(1000px) scale(1);
+  }
+  35% {
+    transform: perspective(1000px) scale(0.96);
+  }
+  58% {
+    transform: perspective(1000px) scale(1.07);
+  }
+  78% {
+    transform: perspective(1000px) scale(1.02);
+  }
+  100% {
+    transform: perspective(1000px) scale(1);
+  }
+}
+@keyframes rk-veil {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  10%,
+  72% {
+    opacity: 1;
+  }
+}
+@keyframes rk-flash {
+  0%,
+  33% {
+    opacity: 0;
+  }
+  37% {
+    opacity: 0.85;
+  }
+  55%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes rk-burst-ring {
+  0%,
+  10% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  20% {
+    opacity: 0.8;
+  }
+  48% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---- the tab is hidden: freeze everything where it is ------------------------------------- */
+
+.rk[data-paused] *,
+.rk[data-paused] *::before,
+.rk[data-paused] *::after {
+  animation-play-state: paused !important;
+}
+
+/* ---- small screens: smaller fighter, fewer sparks, calmer motion ---------------------------- */
+
+@media (max-width: 640px) {
+  .rk {
+    --cut: 12px;
+    --notch: 18px;
+    --rise: calc(26px + 3px * var(--power));
+    --rk-shape: polygon(0 var(--cut), var(--cut) 0, 50% 0, calc(50% + var(--notch)) var(--notch), 100% var(--notch), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%);
+  }
+  .rk-frame {
+    min-height: 214px;
+  }
+  .rk-copy {
+    max-width: 64%;
+    padding: 18px 16px 16px;
+  }
+  .rk-title {
+    font-size: clamp(1.8rem, 10vw, 2.6rem);
+  }
+  .rk-name {
+    font-size: clamp(1.05rem, 5.5vw, 1.35rem);
+  }
+  .rk-next {
+    font-size: 0.62rem;
+  }
+  .rk-hero {
+    right: 0;
+    width: calc(36% + 1% * var(--power));
+  }
+  .rk-sparks span:nth-child(n + 7) {
+    display: none;
+  }
+  .rk-rays {
+    opacity: calc(var(--rk-rays) * 0.6);
+  }
+  .rk-hero-idle {
+    animation-duration: calc(var(--rk-idle) * 1.3);
+  }
+}
+
+/* ---- reduced motion: the finished frame, no movement --------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .rk *,
+  .rk *::before,
+  .rk *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .rk-tilt,
+  .rk-hero,
+  .rk-copy,
+  .rk-ghost,
+  .rk-sparks {
+    transform: none !important;
+  }
+  .rk-sparks,
+  .rk-sweep,
+  .rk-veil,
+  .rk-outgoing,
+  .rk-flash {
+    display: none;
+  }
+}
+
+/* ---- the pinned chip: the same rank, everywhere, in miniature ------------------------------- */
+
+.rk-chip {
+  --rk-font: "Bahnschrift", "DIN Condensed", "Roboto Condensed", "Oswald", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --chip-shape: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  /* no position here: the fixed utility on the element decides it, and also contains the layers below */
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 14px 4px 4px;
+  font-family: var(--rk-font);
+  color: #f4f1ea;
+  transition: transform 200ms ease-out, filter 200ms ease-out;
+}
+/* The angular plate lives on its own layer, so the fighter can rise out of it without being cut off. */
+.rk-chip::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(115deg, #07080b, color-mix(in srgb, var(--rk-b) 75%, #07080b));
+  clip-path: var(--chip-shape);
+}
+.rk-chip:hover {
+  transform: translate3d(0, -1px, 0);
+  filter: brightness(1.12);
+}
+
+/* The fighter in miniature: the whole cut-out, standing in the chip and rising a little out of it. */
+.rk-chip-face {
+  position: relative;
+  width: 40px;
+  height: 36px;
+}
+/* a small pool of the rank's colour behind the figure */
+.rk-chip-face::before {
+  content: "";
+  position: absolute;
+  inset: 2px 0 0;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--rk-glow) 50%, transparent), transparent);
+}
+.rk-chip-face img {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  width: 48px;
+  height: 52px;
+  translate: -50% 0;
+  object-fit: contain;
+  object-position: bottom center;
+  filter: drop-shadow(0 0 1px var(--rk-glow)) drop-shadow(0 0 5px color-mix(in srgb, var(--rk-glow) 60%, transparent));
+  transform-origin: 50% 100%;
+  animation: rk-breathe calc(7s - 0.28s * var(--power, 1)) ease-in-out infinite;
+}
+.rk-chip-title {
+  font-size: 0.85rem;
+  font-weight: 900;
+  font-stretch: condensed;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  background: linear-gradient(180deg, #fff 40%, var(--rk-glow));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.rk-chip-sub {
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgb(244 241 234 / 65%);
+}
+.rk-chip::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  /* the layer stays still and only its gradient travels: a moving element would drag its clip along */
+  clip-path: var(--chip-shape);
+  background: linear-gradient(105deg, transparent 40%, rgb(255 255 255 / 22%) 50%, transparent 60%) 120% 0 / 300% 100% no-repeat;
+  animation: rk-chip-sweep 7s 2s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes rk-chip-sweep {
+  0% {
+    background-position: 120% 0;
+  }
+  25%,
+  100% {
+    background-position: -20% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rk-chip-face img,
+  .rk-chip::after {
+    animation: none !important;
+  }
+}
+
+/* ---- image not added yet ------------------------------------------------------------------- */
+
+/*
+ * A plain development card where the fighter would stand: it names the file to supply and is
+ * deliberately not a figure of any kind. It still sits up and out of the frame, so the layout
+ * reads the same with and without the artwork.
+ */
+.rk-missing {
+  position: absolute;
+  right: 4%;
+  bottom: 14%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 6px;
+  width: 84%;
+  height: 76%;
+  padding: 16px 16px 14px;
+  color: rgb(244 241 234 / 80%);
+  background:
+    repeating-linear-gradient(135deg, rgb(255 255 255 / 4%) 0 10px, transparent 10px 20px),
+    rgb(7 8 11 / 72%);
+  border: 1.5px dashed color-mix(in srgb, var(--rk-glow) 60%, transparent);
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  animation: rk-fade 500ms 350ms both;
+}
+.rk-missing-tag {
+  padding: 2px 8px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #07080b;
+  background: var(--rk-glow);
+}
+.rk-missing-name {
+  font-size: 0.95rem;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.rk-missing-path {
+  max-width: 100%;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  overflow-wrap: anywhere;
+  color: rgb(244 241 234 / 60%);
+}
+
+/* The chip: the image waits unseen until it has loaded, so a missing file never shows a broken icon. */
+.rk-chip[data-art="loading"] .rk-chip-face img {
+  opacity: 0;
+}
+.rk-chip-initials {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-size: 0.8rem;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  color: var(--rk-glow);
+}
+
+/* ---- the ranks page: one poster per fighter ----------------------------------------------------
+   The rank card's language without its motion: twelve of them sit on one page, so they stay still. */
+
+.rk-poster {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, 36%);
+  min-height: 16rem;
+  overflow: hidden;
+  color: #f2efe8;
+  background:
+    radial-gradient(60% 80% at 82% 72%, color-mix(in srgb, var(--rk-glow) 30%, transparent), transparent 70%),
+    linear-gradient(115deg, #0a0b0f 0%, color-mix(in srgb, var(--rk-b) 85%, #0a0b0f) 55%, color-mix(in srgb, var(--rk-a) 70%, var(--rk-b)) 100%);
+  clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px));
+}
+/* an inset ring, because an outline would be cut off by the clipped corners */
+.rk-poster[data-current] {
+  box-shadow: inset 0 0 0 2px var(--rk-glow);
+}
+.rk-poster-copy {
+  display: flex;
+  flex-direction: column;
+  padding: 1.4rem 1.6rem 1.3rem;
+}
+.rk-poster-kicker {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--rk-glow) 75%, #fff);
+}
+.rk-poster-rank {
+  margin-top: 0.2rem;
+  font-size: clamp(1.6rem, 3.4vw, 2.2rem);
+  font-weight: 800;
+  font-style: italic;
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+.rk-poster-name {
+  margin-top: 0.4rem;
+  font-weight: 700;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rk-glow);
+}
+.rk-poster-epithet {
+  font-size: 0.82rem;
+  opacity: 0.7;
+}
+.rk-poster-about {
+  margin-top: 0.75rem;
+  max-width: 52ch;
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: rgb(242 239 232 / 88%);
+}
+.rk-poster-need {
+  margin-top: auto;
+  padding-top: 1rem;
+  font-size: 0.8rem;
+  color: rgb(242 239 232 / 80%);
+}
+.rk-poster-status {
+  font-weight: 700;
+  color: var(--rk-glow);
+}
+.rk-poster-bar {
+  margin-top: 0.45rem;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 12%);
+}
+.rk-poster-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--rk-a), var(--rk-glow));
+}
+.rk-poster-img {
+  align-self: end;
+  width: 100%;
+  height: 100%;
+  max-height: 18rem;
+  object-fit: contain;
+  object-position: bottom center;
+  filter: drop-shadow(0 0 1px var(--rk-glow)) drop-shadow(0 6px 18px color-mix(in srgb, var(--rk-glow) 45%, transparent));
+}
+@media (max-width: 640px) {
+  .rk-poster {
+    grid-template-columns: 1fr;
+  }
+  .rk-poster-img {
+    order: -1;
+    max-height: 13rem;
+    padding-top: 1rem;
+  }
+}
